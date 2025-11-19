@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>서울시 공공자전거 실시간 대여정보</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        background-color: #f5f5f5;
+        color: #333;
+        line-height: 1.6;
+      }
+
+      .container {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+
+      header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 30px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+      }
+
+      header h1 {
+        font-size: 2rem;
+        margin-bottom: 10px;
+      }
+
+      header p {
+        font-size: 1rem;
+        opacity: 0.9;
+      }
+
+      .button-container {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+      }
+
+      button {
+        padding: 12px 24px;
+        font-size: 1rem;
+        border: none;
+        border-radius: 6px;
+        background-color: #667eea;
+        color: white;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        font-weight: 500;
+      }
+
+      button:hover:not(:disabled) {
+        background-color: #5568d3;
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+      }
+
+      button:disabled {
+        background-color: #ccc;
+        cursor: not-allowed;
+        opacity: 0.6;
+      }
+
+      .status-container {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 20px;
+        padding: 15px;
+        background-color: white;
+        border-radius: 6px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      }
+
+      #statusIndicator {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background-color: #4caf50;
+        transition: all 0.3s ease;
+      }
+
+      #statusIndicator.loading {
+        background-color: #ff9800;
+        animation: pulse 1.5s ease-in-out infinite;
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.5;
+        }
+      }
+
+      #statusText {
+        font-size: 1rem;
+        color: #666;
+      }
+
+      .stats {
+        display: flex;
+        gap: 20px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+      }
+
+      .stat-item {
+        flex: 1;
+        min-width: 200px;
+        background-color: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        transition: transform 0.2s ease;
+      }
+
+      .stat-item:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+      }
+
+      .stat-label {
+        font-size: 0.9rem;
+        color: #666;
+        margin-bottom: 8px;
+      }
+
+      .stat-value {
+        font-size: 2rem;
+        font-weight: bold;
+        color: #667eea;
+      }
+
+      #map {
+        width: 100%;
+        height: 600px;
+        border-radius: 10px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        overflow: hidden;
+      }
+
+      .info-window {
+        padding: 15px;
+        min-width: 250px;
+      }
+
+      .info-title {
+        font-size: 1.2rem;
+        font-weight: bold;
+        margin-bottom: 12px;
+        color: #333;
+        border-bottom: 2px solid #667eea;
+        padding-bottom: 8px;
+      }
+
+      .info-content {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .info-item {
+        font-size: 0.95rem;
+        line-height: 1.6;
+      }
+
+      .info-item strong {
+        color: #555;
+        display: inline-block;
+        min-width: 120px;
+      }
+
+      .bike-count {
+        font-weight: bold;
+        padding: 4px 8px;
+        border-radius: 4px;
+        display: inline-block;
+      }
+
+      .bike-count.available {
+        background-color: #e8f5e9;
+        color: #2e7d32;
+      }
+
+      .bike-count.zero {
+        background-color: #ffebee;
+        color: #c62828;
+      }
+
+      @media (max-width: 768px) {
+        .container {
+          padding: 10px;
+        }
+
+        header h1 {
+          font-size: 1.5rem;
+        }
+
+        .button-container {
+          flex-direction: column;
+        }
+
+        button {
+          width: 100%;
+        }
+
+        .stats {
+          flex-direction: column;
+        }
+
+        .stat-item {
+          min-width: 100%;
+        }
+
+        #map {
+          height: 400px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>서울시 공공자전거 실시간 대여정보</h1>
+        <p>
+          서울시 공공자전거 대여소 위치와 실시간 대여 가능 자전거 수를
+          확인하세요
+        </p>
+      </header>
+
+      <div class="button-container">
+        <button id="loadDataBtn" onclick="loadBikeData()">
+          데이터 불러오기
+        </button>
+        <button id="currentLocationBtn" onclick="moveToCurrentLocation()">
+          현재 위치로 이동
+        </button>
+        <button onclick="resetMap()">지도 초기화</button>
+      </div>
+
+      <div class="status-container">
+        <div id="statusIndicator"></div>
+        <span id="statusText">데이터를 불러오세요</span>
+      </div>
+
+      <div class="stats" id="stats" style="display: none">
+        <div class="stat-item">
+          <div class="stat-label">총 대여소 수</div>
+          <div class="stat-value" id="totalStations">0</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">이용 가능한 대여소</div>
+          <div class="stat-value" id="availableStations">0</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">총 이용 가능 자전거</div>
+          <div class="stat-value" id="totalBikes">0</div>
+        </div>
+      </div>
+
+      <div id="map"></div>
+    </div>
+
+    <script
+      type="text/javascript"
+      src="//dapi.kakao.com/v2/maps/sdk.js?appkey=b1c2a432c49b42d7baf0774cc6cb8380&libraries=services,clusterer"
+    ></script>
+    <script>
+      // API 설정
+      const API_KEY = "76725a686c6472683732746163687a";
+      const BASE_URL = `http://openapi.seoul.go.kr:8088/${API_KEY}/json/bikeList`;
+
+      // 전역 변수
+      let map;
+      let markers = [];
+      let clusterer;
+      let bikeStations = [];
+
+      // 지도 초기화
+      window.onload = function () {
+        kakao.maps.load(function () {
+          const container = document.getElementById("map");
+          const options = {
+            center: new kakao.maps.LatLng(37.4999802, 127.035465),
+            level: 3,
+          };
+          map = new kakao.maps.Map(container, options);
+
+          // 마커 클러스터러 생성
+          clusterer = new kakao.maps.MarkerClusterer({
+            map: map,
+            markers: [],
+            gridSize: 60,
+            minClusterSize: 2,
+          });
+
+          // 지도 줌 변경 이벤트 리스너
+          kakao.maps.event.addListener(map, "zoom_changed", function () {
+            updateClustering();
+          });
+
+          // 초기 데이터 로드
+          loadBikeData();
+        });
+      };
+
+      // 전체 데이터 가져오기 (다중 요청)
+      async function fetchAllBikeData() {
+        const allStations = [];
+        let startIndex = 1;
+        const pageSize = 1000;
+        let hasMore = true;
+
+        updateStatus("데이터를 불러오는 중...", true);
+
+        try {
+          while (hasMore) {
+            const endIndex = startIndex + pageSize - 1;
+            const url = `${BASE_URL}/${startIndex}/${endIndex}/`;
+
+            const response = await fetch(url);
+            const data = await response.json();
+
+            if (data.rentBikeStatus && data.rentBikeStatus.row) {
+              const stations = data.rentBikeStatus.row;
+              allStations.push(...stations);
+
+              // 다음 페이지가 있는지 확인
+              if (stations.length < pageSize) {
+                hasMore = false;
+              } else {
+                startIndex = endIndex + 1;
+              }
+            } else {
+              hasMore = false;
+            }
+          }
+
+          return allStations;
+        } catch (error) {
+          console.error("데이터 로드 오류:", error);
+          updateStatus("데이터 로드 중 오류가 발생했습니다", false);
+          throw error;
+        }
+      }
+
+      // 자전거 데이터 로드 및 지도에 표시
+      async function loadBikeData() {
+        const loadBtn = document.getElementById("loadDataBtn");
+        loadBtn.disabled = true;
+
+        try {
+          // 기존 마커 제거
+          clearMarkers();
+
+          // 전체 데이터 가져오기
+          bikeStations = await fetchAllBikeData();
+
+          if (bikeStations.length === 0) {
+            updateStatus("데이터를 찾을 수 없습니다", false);
+            return;
+          }
+
+          // 통계 업데이트
+          updateStatistics(bikeStations);
+
+          // 마커 생성
+          createMarkers(bikeStations);
+
+          updateStatus(
+            `총 ${bikeStations.length}개의 대여소를 불러왔습니다`,
+            false
+          );
+        } catch (error) {
+          console.error("오류:", error);
+          updateStatus("데이터를 불러오는 중 오류가 발생했습니다", false);
+        } finally {
+          loadBtn.disabled = false;
+        }
+      }
+
+      // 마커 생성
+      function createMarkers(stations) {
+        markers = [];
+
+        stations.forEach((station) => {
+          const lat = parseFloat(station.stationLatitude);
+          const lon = parseFloat(station.stationLongitude);
+          const bikeCount = parseInt(station.parkingBikeTotCnt) || 0;
+
+          // 좌표 유효성 검사
+          if (isNaN(lat) || isNaN(lon)) {
+            return;
+          }
+
+          // 마커 색상 결정 (선택 과제)
+          let markerColor = "#667eea"; // 기본 색상
+          if (bikeCount === 0) {
+            markerColor = "#f44336"; // 빨간색
+          } else if (bikeCount >= 5) {
+            markerColor = "#4caf50"; // 초록색
+          }
+
+          // 커스텀 마커 이미지 생성
+          const markerImage = new kakao.maps.MarkerImage(
+            createMarkerImage(markerColor),
+            new kakao.maps.Size(30, 30),
+            { offset: new kakao.maps.Point(15, 15) }
+          );
+
+          // 마커 생성
+          const marker = new kakao.maps.Marker({
+            position: new kakao.maps.LatLng(lat, lon),
+            image: markerImage,
+          });
+
+          // 인포윈도우 생성
+          const infoWindow = new kakao.maps.InfoWindow({
+            content: createInfoWindowContent(station),
+            removable: true,
+          });
+
+          // 마커 클릭 이벤트
+          kakao.maps.event.addListener(marker, "click", function () {
+            // 다른 인포윈도우 닫기
+            markers.forEach((m) => {
+              if (m.infoWindow) {
+                m.infoWindow.close();
+              }
+            });
+            infoWindow.open(map, marker);
+            marker.infoWindow = infoWindow;
+          });
+
+          markers.push(marker);
+        });
+
+        // 클러스터러에 마커 추가
+        updateClustering();
+      }
+
+      // 마커 이미지 생성 (SVG를 Data URL로 변환)
+      function createMarkerImage(color) {
+        const svg = `
+          <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 30 30">
+            <circle cx="15" cy="15" r="12" fill="${color}" stroke="white" stroke-width="2"/>
+            <circle cx="15" cy="15" r="6" fill="white"/>
+          </svg>
+        `;
+        return (
+          "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)))
+        );
+      }
+
+      // 인포윈도우 내용 생성
+      function createInfoWindowContent(station) {
+        const bikeCount = parseInt(station.parkingBikeTotCnt) || 0;
+        const bikeCountClass =
+          bikeCount === 0 ? "zero" : bikeCount >= 5 ? "available" : "";
+
+        return `
+          <div class="info-window">
+            <div class="info-title">${station.stationName || "대여소"}</div>
+            <div class="info-content">
+              <div class="info-item">
+                <strong>대여소 ID:</strong> ${station.stationId || "-"}
+              </div>
+              <div class="info-item">
+                <strong>이용 가능 자전거:</strong> 
+                <span class="bike-count ${bikeCountClass}">${bikeCount}대</span>
+              </div>
+              <div class="info-item">
+                <strong>거치대 수:</strong> ${station.rackTotCnt || "-"}개
+              </div>
+              <div class="info-item">
+                <strong>주소:</strong> ${station.stationName || "-"}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // 클러스터링 업데이트
+      function updateClustering() {
+        const zoomLevel = map.getLevel();
+
+        // 줌 레벨에 따라 클러스터링 적용 (선택 과제)
+        if (zoomLevel >= 6) {
+          // 줌 아웃 상태일 때 클러스터링
+          clusterer.clear();
+          clusterer.addMarkers(markers);
+        } else {
+          // 줌 인 상태일 때 개별 마커 표시
+          clusterer.clear();
+          markers.forEach((marker) => {
+            marker.setMap(map);
+          });
+        }
+      }
+
+      // 기존 마커 제거
+      function clearMarkers() {
+        markers.forEach((marker) => {
+          marker.setMap(null);
+          if (marker.infoWindow) {
+            marker.infoWindow.close();
+          }
+        });
+        markers = [];
+        clusterer.clear();
+      }
+
+      // 통계 업데이트
+      function updateStatistics(stations) {
+        const totalStations = stations.length;
+        const availableStations = stations.filter(
+          (s) => parseInt(s.parkingBikeTotCnt) > 0
+        ).length;
+        const totalBikes = stations.reduce(
+          (sum, s) => sum + (parseInt(s.parkingBikeTotCnt) || 0),
+          0
+        );
+
+        document.getElementById("totalStations").textContent = totalStations;
+        document.getElementById("availableStations").textContent =
+          availableStations;
+        document.getElementById("totalBikes").textContent = totalBikes;
+        document.getElementById("stats").style.display = "flex";
+      }
+
+      // 상태 업데이트
+      function updateStatus(message, loading) {
+        const statusText = document.getElementById("statusText");
+        const statusIndicator = document.getElementById("statusIndicator");
+
+        statusText.textContent = message;
+        if (loading) {
+          statusIndicator.classList.add("loading");
+        } else {
+          statusIndicator.classList.remove("loading");
+        }
+      }
+
+      // 현재 위치로 이동 (선택 과제)
+      function moveToCurrentLocation() {
+        if (!navigator.geolocation) {
+          alert("Geolocation을 지원하지 않는 브라우저입니다.");
+          return;
+        }
+
+        const btn = document.getElementById("currentLocationBtn");
+        btn.disabled = true;
+        updateStatus("현재 위치를 찾는 중...", true);
+
+        navigator.geolocation.getCurrentPosition(
+          function (position) {
+            const lat = position.coords.latitude;
+            const lon = position.coords.longitude;
+
+            const moveLatLon = new kakao.maps.LatLng(lat, lon);
+            map.setCenter(moveLatLon);
+            map.setLevel(4);
+
+            // 현재 위치 마커 추가
+            const currentMarker = new kakao.maps.Marker({
+              position: moveLatLon,
+              map: map,
+            });
+
+            const currentInfoWindow = new kakao.maps.InfoWindow({
+              content: '<div style="padding:10px;">현재 위치</div>',
+            });
+            currentInfoWindow.open(map, currentMarker);
+
+            updateStatus("현재 위치로 이동했습니다", false);
+            btn.disabled = false;
+          },
+          function (error) {
+            console.error("위치 오류:", error);
+            alert("현재 위치를 가져올 수 없습니다.");
+            updateStatus("위치를 가져올 수 없습니다", false);
+            btn.disabled = false;
+          }
+        );
+      }
+
+      // 지도 초기화
+      function resetMap() {
+        map.setCenter(new kakao.maps.LatLng(37.5665, 126.978));
+        map.setLevel(6);
+        clearMarkers();
+        updateStatus("지도를 초기화했습니다", false);
+      }
+    </script>
+  </body>
+</html>
